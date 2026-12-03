@@ -236,14 +236,16 @@ const start = async (): Promise<void> => {
     });
     // neighbours on screen get stems of different lengths, so the names do not collide
     spots.sort((a, b) => a.x - b.x);
-    const lastX = [-1e9, -1e9, -1e9, -1e9, -1e9];
+    const placed: { x: number; y: number; half: number }[] = [];
     spots.forEach((s) => {
-      // the lowest row whose last name ends well to the left of this one
-      const need = s.tag.el.offsetWidth * 0.5 + 8;
-      let row = lastX.findIndex((x) => x < s.x - need);
-      if (row < 0) row = lastX.length - 1;
-      lastX[row] = s.x + need;
-      const stem = 14 + row * 17;
+      // the shortest stem that keeps this name clear of the ones already placed
+      const half = s.tag.el.offsetWidth * 0.5 + 6;
+      let stem = 14;
+      for (let row = 0; row < 7; row++, stem += 17) {
+        const y = s.y - stem;
+        if (placed.every((p) => Math.abs(p.x - s.x) > p.half + half || Math.abs(p.y - y) > 15)) break;
+      }
+      placed.push({ x: s.x, y: s.y - stem, half });
       s.tag.el.style.setProperty('--stem', `${stem}px`);
       s.tag.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
