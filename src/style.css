@@ -152,6 +152,49 @@ a:focus-visible {
   background: #e8c98a;
 }
 
+#tags {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#tags span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding-bottom: var(--stem);
+  font: 600 0.68rem var(--sans);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: var(--ink);
+  text-shadow:
+    0 0 6px #000,
+    0 1px 2px #000;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+#tags span::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1px;
+  height: calc(var(--stem) - 3px);
+  background: linear-gradient(to bottom, rgb(244 234 216 / 0.9), rgb(244 234 216 / 0.15));
+}
+
+#tags span.main {
+  font-size: 0.8rem;
+  color: #ffe2a8;
+}
+
+button[aria-pressed='true'] {
+  background: rgb(216 178 106 / 0.28);
+  border-color: var(--brass);
+}
+
 .hint {
   margin: 0.8rem 0 0;
   font-size: 0.72rem;

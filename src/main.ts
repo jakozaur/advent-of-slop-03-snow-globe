@@ -210,6 +210,45 @@ const start = async (): Promise<void> => {
   toggle.addEventListener('click', () => setStory(story.hasAttribute('hidden')));
   need<HTMLButtonElement>('#story-close').addEventListener('click', () => setStory(false));
 
+  // ---- name tags over the towers
+  const tagLayer = need<HTMLElement>('#tags');
+  const tagToggle = need<HTMLButtonElement>('#tags-toggle');
+  const tags = city.landmarks.map((mark, i) => {
+    const el = document.createElement('span');
+    el.textContent = mark.name;
+    if (i === 0) el.className = 'main';
+    tagLayer.append(el);
+    return { el, at: mark.position, world: new THREE.Vector3() };
+  });
+  tagToggle.addEventListener('click', () => {
+    const show = tagLayer.hasAttribute('hidden');
+    tagLayer.toggleAttribute('hidden', !show);
+    tagToggle.setAttribute('aria-pressed', String(show));
+  });
+  const placeTags = (): void => {
+    if (tagLayer.hasAttribute('hidden')) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const spots = tags.map((tag) => {
+      tag.world.copy(tag.at);
+      diorama.localToWorld(tag.world).project(camera);
+      return { tag, x: (tag.world.x * 0.5 + 0.5) * w, y: (-tag.world.y * 0.5 + 0.5) * h };
+    });
+    // neighbours on screen get stems of different lengths, so the names do not collide
+    spots.sort((a, b) => a.x - b.x);
+    const lastX = [-1e9, -1e9, -1e9, -1e9, -1e9];
+    spots.forEach((s) => {
+      // the lowest row whose last name ends well to the left of this one
+      const need = s.tag.el.offsetWidth * 0.5 + 8;
+      let row = lastX.findIndex((x) => x < s.x - need);
+      if (row < 0) row = lastX.length - 1;
+      lastX[row] = s.x + need;
+      const stem = 14 + row * 17;
+      s.tag.el.style.setProperty('--stem', `${stem}px`);
+      s.tag.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
+    });
+  };
+
   const timer = new THREE.Timer();
   let time = 0;
   let first = true;
@@ -236,6 +275,7 @@ const start = async (): Promise<void> => {
     }
     controls.update();
     composer.render(dt);
+    placeTags();
     if (first) {
       first = false;
       renderer.shadowMap.needsUpdate = true;

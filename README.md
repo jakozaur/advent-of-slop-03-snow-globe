@@ -12,9 +12,12 @@ Live: https://jakozaur.github.io/advent-of-slop-03-snow-globe/
 - The hill is the national terrain model (2 m grid), 1.7 times taller than life.
 - The piste, lift lines, pylons, paths, lamps, woods, buildings and the frozen clay pits are at their OpenStreetMap
   positions.
-- The skyline is every mapped building of 30 m or more between bearings 22° and 54° from the summit, with its mapped
-  height and parts. Bearings are magnified 4.2 times, as through a long lens, depth is flattened onto a shallow arc,
-  and heights are stretched 2.1 times.
+- The skyline is every mapped building of 30 m or more, 2.4 km or further away, between bearings 22° and 54° from the summit, with its mapped
+  height and parts. Bearings are magnified 4.4 times, as through a long lens, depth is flattened onto a shallow arc,
+  each tower is drawn 1.4 times larger than its slot, and heights are stretched a further 1.7 times.
+- The Palace of Culture and Science is modelled by hand from its proportions, since OpenStreetMap carries it as eight
+  plain boxes. From the summit it stands almost exactly behind Varso Tower, so in the globe it is moved 1.5° to the
+  right, into the clear, and drawn 1.2 times larger than its neighbours.
 - The cut through the hill is an artist's impression. Rubble from wartime Warsaw was brought here in the 1950s, soil
   and municipal waste followed, the park dates from the 1960s. Nobody has mapped the layers.
 - The grand reopening on 3 December 2026 is fiction. The real slope closed for the 2025/26 season to have its lifts

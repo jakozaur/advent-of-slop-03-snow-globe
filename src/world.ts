@@ -46,15 +46,21 @@ export const CUT_Z = 134;
 /** Bearing from the summit to the middle of the skyline. */
 export const SKY_CENTRE_BEARING = 38;
 /** How much the long lens magnifies angles. */
-export const SKY_MAGNIFY = 4.2;
+export const SKY_MAGNIFY = 4.4;
 /** Where the skyline stands in the model, metres from the centre of the disc. */
 export const SKY_R0 = 146;
 export const SKY_DEPTH = 26;
 /** Where the middle of the skyline stands in the model, degrees to the right of straight behind the hill. */
 export const SKY_ARC_MID_DEG = -27;
-export const SKY_NEAR = 1700;
+export const SKY_NEAR = 2400;
 export const SKY_FAR = 5600;
-export const SKY_Z_EXAG = 2.1;
+export const SKY_Z_EXAG = 1.7;
+/** Each tower is drawn this much larger than its slot, so the towers crowd each other as they do through a long lens. */
+export const SKY_GROW = 1.4;
+/** The Palace of Culture stands almost exactly behind Varso Tower from the summit. It is moved this many degrees to the right, into the clear. */
+export const PALACE_NUDGE_DEG = 1.5;
+/** And it is drawn this much larger than the towers around it: it is the one everybody looks for. */
+export const PALACE_BOOST = 1.2;
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 const fx = Math.sin(rad(VIEW_BEARING));

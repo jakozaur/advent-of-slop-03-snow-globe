@@ -80,7 +80,7 @@ const dusk = (): THREE.Mesh => {
         float az = atan(vP.x, -vP.z) - uMid;
         float side = 1.0 - smoothstep(uHalf * 0.8, uHalf * 1.45, abs(az));
         float h = (vP.y - uFloor) / 1.0;
-        float up = 1.0 - smoothstep(0.1, 0.82, h);
+        float up = 1.0 - smoothstep(0.4, 1.0, h);
         vec3 low = vec3(0.5, 0.26, 0.2);
         vec3 mid = vec3(0.1, 0.15, 0.36);
         vec3 high = vec3(0.025, 0.045, 0.14);

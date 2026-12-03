@@ -28,6 +28,7 @@
     <main id="app" style="background-image: url('./poster.jpg')">
       <canvas id="view" aria-label="A snow globe holding the ski slope of Górka Szczęśliwicka and the Warsaw skyline"></canvas>
       <div class="vignette" aria-hidden="true"></div>
+      <div id="tags" hidden></div>
       <p id="status" role="status">Blowing the glass…</p>
 
       <section class="title">
@@ -38,6 +39,7 @@
         </p>
         <div class="actions">
           <button id="shake" type="button">Shake it</button>
+          <button id="tags-toggle" type="button" aria-pressed="false">Name the skyline</button>
           <button id="story-toggle" type="button" aria-expanded="false" aria-controls="story">What is under the snow</button>
         </div>
         <p class="hint">Drag to turn it. Scroll or pinch to look closer.</p>
@@ -60,8 +62,9 @@
           The cut through the hill at the front of the globe is an artist’s impression: nobody has mapped the layers.
           The rest is measured. The hill is the national terrain model, 1.7 times taller than life. The piste, the
           lift lines, the paths, the lamps and the frozen clay pits are where OpenStreetMap has them. The skyline is
-          every mapped tower from Wola to the Palace of Culture, in the order and proportions you see from the summit
-          through a long lens, then stretched upwards to stand over the trees.
+          every mapped tower from Wola to the Palace of Culture and Science, in the order you see them from the summit
+          through a long lens, stretched upwards to stand over the trees. One liberty: from up here the Palace hides
+          almost exactly behind Varso Tower, so it has stepped a little to the right and stands a fifth larger than its neighbours.
         </p>
         <p class="small">
           The real slope closed for the 2025/26 season to have its lifts replaced. Its reopening on this exact day

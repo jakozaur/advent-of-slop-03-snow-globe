@@ -3,7 +3,10 @@ import {
   DISC_R,
   SKY_CENTRE_BEARING,
   SKY_DEPTH,
+  PALACE_BOOST,
+  PALACE_NUDGE_DEG,
   SKY_FAR,
+  SKY_GROW,
   SKY_MAGNIFY,
   SKY_NEAR,
   SKY_R0,
@@ -197,14 +200,17 @@ const cityMaterial = (): THREE.ShaderMaterial =>
         float roof = smoothstep(0.35, 0.8, n.y);
         float glassy = step(0.5, kind) * step(kind, 1.5);
         float stone = step(1.5, kind) * step(kind, 2.5);
-        float park = step(2.5, kind);
+        float park = step(2.5, kind) * step(kind, 3.5);
+        float clock = step(3.5, kind);
 
         // blue hour: light from the sky above, a little bounce from the snow below
         vec3 amb = mix(uGround, uSky, n.y * 0.5 + 0.5);
-        vec3 albedo = mix(vCol, vCol * vec3(0.32, 0.4, 0.52), glassy);
+        vec3 albedo = mix(vCol, vCol * vec3(0.26, 0.34, 0.48), glassy);
         vec3 col = albedo * amb * 1.1;
-        // glass keeps a little of the sky, brighter towards the top
-        col += glassy * uSky * 0.16 * smoothstep(0.0, 180.0, vUv.y);
+        // curtain walls mirror the sky: deep blue above, the last warm light near the horizon
+        vec3 mirror = mix(vec3(0.5, 0.3, 0.26), uSky * 1.5, smoothstep(0.0, 120.0, vUv.y));
+        float mullion = 0.82 + 0.18 * step(0.12, fract(vUv.x / 1.5));
+        col += glassy * mirror * 0.3 * mullion * (0.7 + 0.6 * hash(vec2(seed, 4.0)));
         // snow on the roofs
         col = mix(col, vec3(0.86, 0.9, 0.97) * uSky * 2.2, roof * 0.9);
 
@@ -226,14 +232,30 @@ const cityMaterial = (): THREE.ShaderMaterial =>
         float warm = hash(vec2(seed * 3.7, floor(cell.y / 3.0)));
         vec3 lamp = mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.9, 1.0), step(0.52, warm) * (0.4 + 0.6 * glassy));
         lamp *= 0.7 + 0.6 * one;
-        col += lamp * lit * mix(1.5, 2.4, detail) * (1.0 - roof) * (1.0 - stone * 0.75);
+        float plain = (1.0 - stone) * (1.0 - clock);
+        col += lamp * lit * mix(1.5, 2.4, detail) * (1.0 - roof) * plain;
 
-        // the Palace of Culture stands in floodlight
-        col += stone * (1.0 - roof * 0.5) * vCol * vec3(1.0, 0.7, 0.42) * (1.5 - 0.5 * smoothstep(40.0, 230.0, vUv.y));
+        // the Palace of Culture stands in floodlight: ribbed sandstone, brightest where the lamps
+        // sit at the foot of each stage, with rows of small dark windows
+        float rib = 0.78 + 0.22 * smoothstep(0.25, 0.4, fract(vUv.x / 3.2)) * smoothstep(0.95, 0.8, fract(vUv.x / 3.2));
+        float pane = 1.0 - 0.45 * detail * mask * step(0.3, one);
+        float wash = 0.75 + 0.6 * exp(-fract(vUv.y / 26.0) * 2.2) + 0.5 * smoothstep(120.0, 205.0, vUv.y);
+        vec3 flood = vec3(1.0, 0.8, 0.58) * vCol * rib * pane * wash * 1.25;
+        flood += vec3(1.0, 0.8, 0.55) * 0.5 * roof;
+        col = mix(col, flood, stone);
+
+        // its clock: four faces, each a lit white disc
+        vec2 dial = vec2(mod(vUv.x, 2.0 * vInfo.y + 1.0) - vInfo.y, vUv.y - vInfo.x);
+        float disc = 1.0 - smoothstep(vInfo.y * 0.86, vInfo.y * 0.96, length(dial));
+        float hand = step(abs(dial.x), 0.35) * step(0.0, dial.y) * step(dial.y, vInfo.y * 0.7);
+        hand = max(hand, step(abs(dial.y), 0.35) * step(0.0, dial.x) * step(dial.x, vInfo.y * 0.5));
+        vec3 face = mix(vec3(0.5, 0.4, 0.28), vec3(3.4, 3.2, 2.7) * (1.0 - 0.9 * hand), disc);
+        col = mix(col, face, clock);
 
         // distance
-        float far = clamp((vInfo.y - 1500.0) / 3500.0, 0.0, 1.0) * (1.0 - park);
-        col = mix(col, uHaze, (0.06 + 0.2 * far) * (1.0 - park));
+        float far = clamp((vInfo.y - 1500.0) / 3500.0, 0.0, 1.0);
+        float hazy = (1.0 - park) * (1.0 - clock);
+        col = mix(col, uHaze, (0.05 + 0.2 * far) * hazy * (1.0 - stone * 0.6));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -254,13 +276,147 @@ const facade = (extra: { colour?: string; material?: string } | undefined, rand:
   return { colour, kind };
 };
 
-export type City = { mesh: THREE.Mesh; beacons: THREE.Points; update: (time: number) => void };
+export type Landmark = { name: string; position: THREE.Vector3 };
+export type City = { mesh: THREE.Mesh; beacons: THREE.Points; landmarks: Landmark[]; update: (time: number) => void };
+
+/** Centre of the Palace of Culture and Science, and the bearing of its long axis, read from its mapped parts. */
+const PALACE = { east: 3250.5, north: 3170, axis: rad(66.2) };
+const PALACE_STONE = '#c9b083';
+
+/** Towers that get a name tag, with the name the city knows them by. */
+const TAGS: Record<string, string> = {
+  'Varso Tower': 'Varso Tower',
+  'Warsaw Spire': 'Warsaw Spire',
+  'Złota 44': 'Złota 44',
+  'Rondo 1': 'Rondo 1',
+  Q22: 'Q22',
+  Skyliner: 'Skyliner',
+  'Warsaw Unit': 'Warsaw Unit',
+  'Centrum LIM': 'Marriott',
+};
+
+type Block = { real: [number, number][]; h0: number; h1: number; roofH: number; colour: THREE.Color; kind: number; seed?: number; dist?: number };
+
+/**
+ * The Palace of Culture and Science, modelled by hand from its known proportions: OpenStreetMap carries it as
+ * eight plain boxes, and it is the one building everybody must recognise.
+ */
+const palaceBlocks = (): Block[] => {
+  const stone = new THREE.Color(PALACE_STONE);
+  const gold = new THREE.Color('#e3b63c');
+  const ca = Math.cos(PALACE.axis);
+  const sa = Math.sin(PALACE.axis);
+  const nudge = rad(PALACE_NUDGE_DEG);
+  // u along the long axis of the building, v across it; then the whole palace is swung about the summit
+  const place = (u: number, v: number): [number, number] => {
+    const e = PALACE.east + u * sa + v * ca;
+    const n = PALACE.north + u * ca - v * sa;
+    return [e * Math.cos(nudge) + n * Math.sin(nudge), -e * Math.sin(nudge) + n * Math.cos(nudge)];
+  };
+  const blocks: Block[] = [];
+  const box = (u: number, v: number, hu: number, hv: number, h0: number, h1: number, roofH = 0, colour = stone, kind = 2, extra: Partial<Block> = {}): void => {
+    const real: [number, number][] = [place(u - hu, v - hv), place(u + hu, v - hv), place(u + hu, v + hv), place(u - hu, v + hv)];
+    // a clock face is measured from the start of its wide side
+    if (hu < hv) real.push(real.shift() as [number, number]);
+    blocks.push({
+      real,
+      h0,
+      h1,
+      roofH,
+      colour,
+      kind,
+      ...extra,
+    });
+  };
+  /** A square stage with a pinnacle on each corner, as on every setback of the Palace. */
+  const stage = (half: number, h0: number, h1: number, pin: number): void => {
+    box(0, 0, half, half, h0, h1);
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) box(su * (half - pin * 0.5), sv * (half - pin * 0.5), pin * 0.5, pin * 0.5, h1, h1 + pin * 2.6, pin * 1.5);
+    // the attic: a low parapet that reads as a pale line under floodlight
+    box(0, 0, half + 0.8, half + 0.8, h1 - 2.5, h1 + 1.2);
+  };
+  // the low wings: congress hall, theatres, museums
+  box(0, 0, 118, 24, 0, 24);
+  box(0, 0, 30, 96, 0, 22);
+  for (const su of [-1, 1]) box(su * 96, 0, 22, 40, 0, 30);
+  // the body, stepping in
+  stage(44, 0, 44, 5);
+  stage(36, 44, 70, 4.5);
+  stage(27.5, 70, 118, 4);
+  // four corner turrets rising beside the shaft
+  for (const su of [-1, 1]) {
+    for (const sv of [-1, 1]) {
+      box(su * 30, sv * 30, 7.5, 7.5, 44, 104);
+      box(su * 30, sv * 30, 5.5, 5.5, 104, 128, 12);
+    }
+  }
+  stage(19, 118, 142, 3.2);
+  // the clock stage
+  stage(11.5, 142, 172, 2.4);
+  for (const [du, dv] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const) {
+    const face = 5.2;
+    box(du * 11.9, dv * 11.9, du === 0 ? face : 0.5, dv === 0 ? face : 0.5, 158 - face, 158 + face, 0, stone, 4, { seed: 158, dist: face });
+  }
+  box(0, 0, 7.5, 7.5, 172, 187);
+  box(0, 0, 6, 6, 187, 206, 19);
+  // the spire
+  box(0, 0, 1.9, 1.9, 200, 237, 37, gold);
+  return blocks;
+};
 
 export const buildCity = (data: SceneData): City => {
   const builder = new Builder();
   const rand = rng(2026);
   const beaconPos: number[] = [];
   const beaconPhase: number[] = [];
+  const landmarks: Landmark[] = [];
+  const tops = new Map<string, { x: number; z: number; top: number }>();
+
+  // parts of one tower grow about the same point, so they stay together
+  const anchors = data.named.map((n) => ({ e: n.x, n: n.y }));
+  const anchorFor = (e: number, n: number): { e: number; n: number } => {
+    let best = { e, n };
+    let bestD = 110;
+    for (const a of anchors) {
+      const d = Math.hypot(a.e - e, a.n - n);
+      if (d < bestD) {
+        bestD = d;
+        best = a;
+      }
+    }
+    return best;
+  };
+
+  const add = (block: Block, anchor: { e: number; n: number }, boost = 1): { x: number; z: number; top: number } | null => {
+    const centre = skyPoint(anchor.e, anchor.n);
+    if (centre.d < SKY_NEAR || centre.d > SKY_FAR) return null;
+    if (Math.abs(Math.atan2(centre.x, -centre.z) - SKY_ARC_MID) > SKY_ARC_HALF) return null;
+    const grow = SKY_GROW * boost;
+    const s = ((SKY_MAGNIFY * centre.r) / centre.d) * SKY_Z_EXAG * grow;
+    builder.add({
+      points: block.real.map(([e, n]) => {
+        const p = skyPoint(e, n);
+        return [centre.x + (p.x - centre.x) * grow, centre.z + (p.z - centre.z) * grow];
+      }),
+      real: block.real,
+      y0: block.h0 * s,
+      y1: block.h1 * s,
+      h0: block.h0,
+      h1: block.h1,
+      roof: block.roofH * s,
+      colour: block.colour,
+      kind: block.kind,
+      dist: block.dist ?? centre.d,
+      seed: block.seed ?? rand(),
+    });
+    return { x: centre.x, z: centre.z, top: block.h1 * s };
+  };
+
   for (const [h, mh, ring, extra] of data.skyline) {
     const real: [number, number][] = [];
     for (let i = 0; i + 3 < ring.length; i += 2) real.push([ring[i] ?? 0, ring[i + 1] ?? 0]);
@@ -270,37 +426,48 @@ export const buildCity = (data: SceneData): City => {
       ce += e / real.length;
       cn += n / real.length;
     }
-    const centre = skyPoint(ce, cn);
-    if (centre.d < SKY_NEAR || centre.d > SKY_FAR) continue;
-    if (Math.abs(Math.atan2(centre.x, -centre.z) - SKY_ARC_MID) > SKY_ARC_HALF) continue;
-    const s = ((SKY_MAGNIFY * centre.r) / centre.d) * SKY_Z_EXAG;
+    // the Palace is modelled by hand below
+    if (Math.hypot(ce - PALACE.east, cn - PALACE.north) < 150) continue;
     const look = facade(extra, rand);
-    // sandstone, floodlit: only the Palace of Culture is mapped as tall stone here
-    const palace = extra?.material === 'stone' && Math.hypot(ce - 3250, cn - 3170) < 170;
     const roofShape = extra?.roof ?? 'flat';
     const pointed = roofShape === 'pyramidal' || roofShape === 'cone' || roofShape === 'dome' || roofShape === 'onion';
     const roofH = pointed ? Math.min(extra?.roofh ?? (h - mh) * 0.5, h - mh) : 0;
-    builder.add({
-      points: real.map(([e, n]) => {
-        const p = skyPoint(e, n);
-        return [p.x, p.z];
-      }),
-      real,
-      y0: mh * s,
-      y1: h * s,
-      h0: mh,
-      h1: h,
-      roof: roofH * s,
-      colour: palace ? new THREE.Color('#c6ae7f') : look.colour,
-      kind: palace ? 2 : look.kind,
-      dist: centre.d,
-      seed: rand(),
-    });
-    if (h >= 150 && h - mh < 60 && mh > 100) {
-      beaconPos.push(centre.x, h * s + 0.6, centre.z);
-      beaconPhase.push(rand());
+    const placed = add({ real, h0: mh, h1: h, roofH, colour: look.colour, kind: look.kind }, anchorFor(ce, cn));
+    if (placed && h >= 150) {
+      // one light per tower, on its highest point
+      const key = `${placed.x.toFixed(2)},${placed.z.toFixed(2)}`;
+      if ((tops.get(key)?.top ?? 0) < placed.top) tops.set(key, placed);
     }
   }
+  for (const top of tops.values()) {
+    beaconPos.push(top.x, top.top + 0.5, top.z);
+    beaconPhase.push(rand());
+  }
+
+  const palaceAnchorReal = palaceBlocks()[0]?.real ?? [];
+  const palaceAnchor = {
+    e: palaceAnchorReal.reduce((sum, p) => sum + p[0] / palaceAnchorReal.length, 0),
+    n: palaceAnchorReal.reduce((sum, p) => sum + p[1] / palaceAnchorReal.length, 0),
+  };
+  let palaceTop: { x: number; z: number; top: number } | null = null;
+  for (const block of palaceBlocks()) {
+    const placed = add(block, palaceAnchor, PALACE_BOOST);
+    if (placed && (palaceTop === null || placed.top > palaceTop.top)) palaceTop = placed;
+  }
+  if (palaceTop === null) throw new Error('The Palace of Culture fell outside the skyline');
+  beaconPos.push(palaceTop.x, palaceTop.top + 0.4, palaceTop.z);
+  beaconPhase.push(0.5);
+  landmarks.push({ name: 'Pałac Kultury i Nauki', position: new THREE.Vector3(palaceTop.x, palaceTop.top, palaceTop.z) });
+
+  for (const n of data.named) {
+    const tag = TAGS[n.name];
+    if (tag === undefined) continue;
+    const c = skyPoint(n.x, n.y);
+    if (c.d < SKY_NEAR || c.d > SKY_FAR) continue;
+    const s = ((SKY_MAGNIFY * c.r) / c.d) * SKY_Z_EXAG * SKY_GROW;
+    landmarks.push({ name: tag, position: new THREE.Vector3(c.x, n.h * s, c.z) });
+  }
+
   const mesh = new THREE.Mesh(builder.geometry(), cityMaterial());
 
   // red obstruction lights on the tallest tops
@@ -318,7 +485,7 @@ export const buildCity = (data: SceneData): City => {
         vOn = 0.35 + 0.65 * smoothstep(0.55, 0.75, sin(uTime * 2.1 + phase * 6.283) * 0.5 + 0.5);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = uSize * 0.012 / -mv.z;
+        gl_PointSize = clamp(uSize * 14.0 / -mv.z, 2.0, 7.0);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -337,6 +504,7 @@ export const buildCity = (data: SceneData): City => {
   return {
     mesh,
     beacons,
+    landmarks,
     update: (time) => {
       const u = beaconMat.uniforms['uTime'];
       if (u) u.value = time;
